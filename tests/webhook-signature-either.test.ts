@@ -159,4 +159,76 @@ describe("POST /webhooks/shoper/customer-created signature verification", () => 
 
     expect(settingsRepository.getSyncLogs("144794")).toHaveLength(beforeLogs.length);
   });
+
+  it("rejects signatures computed with an empty secret (regression)", async () => {
+    const { computeDocumentedWebhookSignature, computeEventWebhookSignature } = await import(
+      "../src/middleware/shoperSignature"
+    );
+    const emptySha1 = computeDocumentedWebhookSignature(WEBHOOK_ID, "", Buffer.from(RAW_BODY));
+    const resSha1 = await postWebhook({
+      "X-Webhook-Id": WEBHOOK_ID,
+      "X-Webhook-SHA1": emptySha1,
+    });
+    expect(resSha1.status).toBe(401);
+
+    const emptyHmac = computeEventWebhookSignature("", Buffer.from(RAW_BODY));
+    const resHmac = await postWebhook({
+      "X-Shoper-Webhook-Signature": emptyHmac,
+    });
+    expect(resHmac.status).toBe(401);
+  });
+
+  it("rejects signatures computed with SHOPER_APPSTORE_SECRET or SHOPER_CLIENT_SECRET", async () => {
+    vi.resetModules();
+    process.env.DATABASE_PATH = path.join(os.tmpdir(), `idoxxy-test-webhook-sig-mix-${randomUUID()}.db`);
+    process.env.SHOPER_WEBHOOK_SECRET = SECRET;
+    process.env.SHOPER_APPSTORE_SECRET = "distinct-appstore-secret-value";
+    process.env.SHOPER_CLIENT_SECRET = "distinct-client-secret-value";
+
+    const { createApp } = await import("../src/app");
+    const { computeDocumentedWebhookSignature, computeEventWebhookSignature } = await import(
+      "../src/middleware/shoperSignature"
+    );
+    const localServer = createServer(createApp());
+    await new Promise<void>((resolve) => localServer.listen(0, resolve));
+    try {
+      const address = localServer.address();
+      const port = typeof address === "object" && address !== null ? address.port : 0;
+      const localUrl = `http://127.0.0.1:${port}/webhooks/shoper/customer-created`;
+
+      const appstoreSha1 = computeDocumentedWebhookSignature(
+        WEBHOOK_ID,
+        process.env.SHOPER_APPSTORE_SECRET,
+        Buffer.from(RAW_BODY),
+      );
+      const res1 = await fetch(localUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Webhook-Id": WEBHOOK_ID,
+          "X-Webhook-SHA1": appstoreSha1,
+        },
+        body: RAW_BODY,
+      });
+      expect(res1.status).toBe(401);
+
+      const clientHmac = computeEventWebhookSignature(
+        process.env.SHOPER_CLIENT_SECRET,
+        Buffer.from(RAW_BODY),
+      );
+      const res2 = await fetch(localUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Shoper-Webhook-Signature": clientHmac,
+        },
+        body: RAW_BODY,
+      });
+      expect(res2.status).toBe(401);
+    } finally {
+      delete process.env.SHOPER_APPSTORE_SECRET;
+      delete process.env.SHOPER_CLIENT_SECRET;
+      await new Promise<void>((resolve) => localServer.close(() => resolve()));
+    }
+  });
 });

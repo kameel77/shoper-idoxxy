@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 
+import { isProduction } from "../config/env";
 import { resolveShopClient } from "../middleware/resolveShopClient";
 import { settingsRepository } from "../repositories/settingsRepository";
 import { IdoxxyService } from "../services/idoxxyService";
@@ -402,8 +403,11 @@ idoxxyAdminRouter.post("/customers/bulk", requireCsrf, async (req: Request, res:
   }
 });
 
-// DEBUG: probe Idoxxy API for correct document listing endpoint
+// DEBUG: probe Idoxxy API for correct document listing endpoint (disabled in production)
 idoxxyAdminRouter.get("/debug/documents", async (req: Request, res: Response) => {
+  if (isProduction) {
+    return res.status(404).json({ ok: false, error: "Not found" });
+  }
   const client = resolveShopClient(req);
   const results: Record<string, unknown> = {};
 

@@ -338,12 +338,12 @@ const logSignatureSchemeOnce = (scheme: WebhookSignatureScheme): void => {
 };
 
 const verifyShoperSignature = (req: Request, res: Response, next: NextFunction) => {
-  const candidateSecrets = [
-    env.SHOPER_WEBHOOK_SECRET,
-    env.SHOPER_APPSTORE_SECRET,
-    env.SHOPER_CLIENT_SECRET,
-    "",
-  ].filter((s): s is string => typeof s === "string");
+  const webhookSecret = env.SHOPER_WEBHOOK_SECRET;
+  if (!webhookSecret) {
+    // Only reachable outside production (src/config/env.ts fails fast on boot
+    // in production when SHOPER_WEBHOOK_SECRET is missing or shorter than 32 chars).
+    return next();
+  }
 
   const hmacSignatureHeader =
     req.header("X-Shoper-Webhook-Signature") ?? req.header("X-Shoper-Signature");
@@ -360,9 +360,6 @@ const verifyShoperSignature = (req: Request, res: Response, next: NextFunction) 
   ].filter((name): name is string => Boolean(name));
 
   if (presentHeaderNames.length === 0) {
-    if (!env.SHOPER_WEBHOOK_SECRET && !env.SHOPER_APPSTORE_SECRET) {
-      return next();
-    }
     return res.status(401).json({ ok: false, error: "Brak podpisu webhooka." });
   }
 
@@ -370,19 +367,17 @@ const verifyShoperSignature = (req: Request, res: Response, next: NextFunction) 
     return res.status(400).json({ ok: false, error: "Brak treści webhooka." });
   }
 
-  for (const secret of candidateSecrets) {
-    if (verifyDocumentedWebhookSignature(webhookId, documentedSignatureHeader, req.rawBody, secret)) {
-      logSignatureSchemeOnce(`documented-sha1${secret ? "" : " (empty-secret)"}`);
-      return next();
-    }
-
-    if (verifyEventWebhookSignature(hmacSignatureHeader, req.rawBody, secret)) {
-      logSignatureSchemeOnce(`hmac-sha256-fallback${secret ? "" : " (empty-secret)"}`);
-      return next();
-    }
+  if (verifyDocumentedWebhookSignature(webhookId, documentedSignatureHeader, req.rawBody, webhookSecret)) {
+    logSignatureSchemeOnce("documented-sha1");
+    return next();
   }
 
-  console.warn("[Webhooks] Rejected webhook: signature did not validate under any candidate secret", {
+  if (verifyEventWebhookSignature(hmacSignatureHeader, req.rawBody, webhookSecret)) {
+    logSignatureSchemeOnce("hmac-sha256-fallback");
+    return next();
+  }
+
+  console.warn("[Webhooks] Rejected webhook: signature did not validate against SHOPER_WEBHOOK_SECRET", {
     path: req.path,
     presentHeaderNames,
   });

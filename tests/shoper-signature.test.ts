@@ -77,6 +77,11 @@ describe("verifyEventWebhookSignature (customer/order event webhooks)", () => {
     expect(signature).not.toBe(signature.toUpperCase()); // sanity: digest actually has letters
     expect(verifyEventWebhookSignature(signature.toUpperCase(), rawBody, secret)).toBe(true);
   });
+
+  it("rejects an empty secret even when the signature matches it", () => {
+    const signature = computeEventWebhookSignature("", rawBody);
+    expect(verifyEventWebhookSignature(signature, rawBody, "")).toBe(false);
+  });
 });
 
 describe("verifyDocumentedWebhookSignature (Shoper's documented sha1(webhookId:secret:body) scheme)", () => {
@@ -134,6 +139,11 @@ describe("verifyDocumentedWebhookSignature (Shoper's documented sha1(webhookId:s
     const signature = computeDocumentedWebhookSignature(webhookId, secret, rawBody);
     expect(signature).not.toBe(signature.toUpperCase()); // sanity: digest actually has letters
     expect(verifyDocumentedWebhookSignature(webhookId, signature.toUpperCase(), rawBody, secret)).toBe(true);
+  });
+
+  it("rejects an empty secret even when the signature matches it", () => {
+    const signature = computeDocumentedWebhookSignature(webhookId, "", rawBody);
+    expect(verifyDocumentedWebhookSignature(webhookId, signature, rawBody, "")).toBe(false);
   });
 });
 

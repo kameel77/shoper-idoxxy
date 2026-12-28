@@ -87,7 +87,7 @@ export const verifyDocumentedWebhookSignature = (
   rawBody: Buffer | undefined,
   secret: string,
 ): boolean => {
-  if (!webhookId || !signatureHeader || !rawBody) {
+  if (!secret || !webhookId || !signatureHeader || !rawBody) {
     return false;
   }
 
@@ -105,7 +105,7 @@ export const verifyEventWebhookSignature = (
   rawBody: Buffer | undefined,
   secret: string,
 ): boolean => {
-  if (!signatureHeader || !rawBody) {
+  if (!secret || !signatureHeader || !rawBody) {
     return false;
   }
 

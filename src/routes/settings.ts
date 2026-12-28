@@ -15,6 +15,7 @@ import {
 import { requireApiAuth } from "../middleware/auth";
 import { verifyIframeEntrySignature, verifyAppStoreCallbackSignature } from "../middleware/shoperSignature";
 import { env } from "../config/env";
+import { normalizeShoperShopHost } from "../utils/shopUrl";
 import { settingsRepository } from "../repositories/settingsRepository";
 import { recentInstallsRepository } from "../repositories/recentInstallsRepository";
 import { IdoxxyService } from "../services/idoxxyService";
@@ -109,7 +110,11 @@ settingsRouter.get("/", async (req: Request, res: Response) => {
   // Handle Shoper App Store install action
   if (action === "install" && authCode && shopUrlParam) {
     try {
-      const cleanShopUrl = shopUrlParam.replace(/^https?:\/\//, "");
+      const cleanShopUrl = normalizeShoperShopHost(shopUrlParam);
+      if (!cleanShopUrl) {
+        console.warn("[Settings Install] Rejected invalid shop_url parameter");
+        return res.status(400).type("text/plain").send("Nieprawidłowy parametr shop_url");
+      }
       const clientId = env.SHOPER_APP_STORE_CLIENT_ID || env.SHOPER_CLIENT_ID;
       const clientSecret = env.SHOPER_CLIENT_SECRET;
 

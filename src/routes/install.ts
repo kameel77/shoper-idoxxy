@@ -7,6 +7,7 @@ import { recentInstallsRepository } from "../repositories/recentInstallsReposito
 import { establishShopSession } from "../middleware/shopSession";
 import { verifyAppStoreCallbackSignature } from "../middleware/shoperSignature";
 import { appStoreCallbackRateLimiter } from "../middleware/rateLimit";
+import { normalizeShoperShopHost } from "../utils/shopUrl";
 
 export const installRouter = Router();
 
@@ -19,8 +20,10 @@ installRouter.get("/install", (req: Request, res: Response) => {
     return res.status(400).send("Brak parametru shop_url");
   }
 
-  // Wymusza brak scheme by zachować czysty host, dla bezpieczeństwa usuń ew. prefiksy HTTP
-  const cleanShopUrl = shopUrl.replace(/^https?:\/\//, "");
+  const cleanShopUrl = normalizeShoperShopHost(shopUrl);
+  if (!cleanShopUrl) {
+    return res.status(400).type("text/plain").send("Nieprawidłowy parametr shop_url");
+  }
   const clientId = env.SHOPER_APP_STORE_CLIENT_ID || env.SHOPER_CLIENT_ID;
 
   if (!clientId) {
@@ -45,7 +48,10 @@ installRouter.get("/oauth/callback", async (req: Request, res: Response) => {
     }
 
     const { code, shop_url: shopUrl } = parsed.data;
-    const cleanShopUrl = shopUrl.replace(/^https?:\/\//, "");
+    const cleanShopUrl = normalizeShoperShopHost(shopUrl);
+    if (!cleanShopUrl) {
+      return res.status(400).type("text/plain").send("Nieprawidłowy parametr shop_url");
+    }
 
     const clientId = env.SHOPER_APP_STORE_CLIENT_ID || env.SHOPER_CLIENT_ID;
     const clientSecret = env.SHOPER_CLIENT_SECRET;
@@ -167,7 +173,7 @@ installRouter.get("/oauth/callback", async (req: Request, res: Response) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Sth went wrong";
     console.error("[OAuth Callback] Error:", message);
-    return res.status(500).send("Wystąpił błąd autoryzacji: " + message);
+    return res.status(500).type("text/plain").send("Wystąpił błąd autoryzacji.");
   }
 });
 

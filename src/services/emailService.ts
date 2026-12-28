@@ -2,6 +2,14 @@ import nodemailer from "nodemailer";
 import sgMail from "@sendgrid/mail";
 import { env } from "../config/env";
 
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
 export type EmailAttachment = {
   filename: string;
   content: Buffer | string;
@@ -152,18 +160,22 @@ class EmailService {
     }
 
     // Fallback to HTML email for SMTP/Console
-    const subject = `Dokumenty trwałego nośnika - ${data.shopName || "Twój sklep"}`;
-    
+    const rawShopName = data.shopName || "Twój sklep";
+    const subject = `Dokumenty trwałego nośnika - ${rawShopName}`;
+    const safeSubject = escapeHtml(subject);
+    const safeShopName = escapeHtml(data.shopName || "Shoper");
+    const safeCustomerName = escapeHtml(data.customerName || "");
+
     const documentsList = data.documents
       .map(
         (doc) => `
         <li style="margin-bottom: 16px;">
-          <strong>${doc.name}</strong><br>
-          <a href="https://app.idoxxy.com/access/${doc.uniqueLink}" 
+          <strong>${escapeHtml(doc.name)}</strong><br>
+          <a href="https://app.idoxxy.com/access/${encodeURIComponent(doc.uniqueLink)}"
              style="color: #1f4b99; text-decoration: none; font-weight: 600;">
             📄 Otwórz dokument
           </a>
-          ${doc.validTo ? `<br><small style="color: #666;">Ważny do: ${new Date(doc.validTo).toLocaleDateString("pl-PL")}</small>` : ""}
+          ${doc.validTo ? `<br><small style="color: #666;">Ważny do: ${escapeHtml(new Date(doc.validTo).toLocaleDateString("pl-PL"))}</small>` : ""}
         </li>
       `
       )
@@ -174,16 +186,16 @@ class EmailService {
       <html>
         <head>
           <meta charset="utf-8">
-          <title>${subject}</title>
+          <title>${safeSubject}</title>
         </head>
         <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
           <div style="max-width: 600px; margin: 0 auto; padding: 20px;">
             <h2 style="color: #1f4b99;">Dokumenty trwałego nośnika</h2>
             
-            <p>Witaj ${data.customerName || ""},</p>
+            <p>Witaj ${safeCustomerName},</p>
             
             <p>W załączeniu znajdziesz dokumenty przypisane do Twojego konta w sklepie 
-               <strong>${data.shopName || "Shoper"}</strong>:</p>
+               <strong>${safeShopName}</strong>:</p>
             
             <ul style="padding-left: 20px;">
               ${documentsList}
@@ -214,7 +226,7 @@ Witaj ${data.customerName || ""},
 
 W załączeniu znajdziesz dokumenty przypisane do Twojego konta:
 
-${data.documents.map(doc => `- ${doc.name}: https://app.idoxxy.com/access/${doc.uniqueLink}`).join("\n")}
+${data.documents.map(doc => `- ${doc.name}: https://app.idoxxy.com/access/${encodeURIComponent(doc.uniqueLink)}`).join("\n")}
 
 Dokumenty są dostępne w formie trwałego nośnika zgodnie z wymogami prawnymi.
 
