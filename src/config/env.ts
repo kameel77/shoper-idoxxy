@@ -15,6 +15,7 @@ const envSchema = z.object({
   IDOXXY_CLIENT_ID: z.string().optional(),
   IDOXXY_CLIENT_SECRET: z.string().optional(),
   IDOXXY_BASE_URL: z.string().url().default("https://api.idoxxy.com"),
+  IDOXXY_APP_URL: z.string().url().default("https://app.idoxxy.com"),
   SHOPER_BASE_URL: z
     .string()
     .url()
@@ -45,6 +46,7 @@ const envSchema = z.object({
   // Email configuration
   EMAIL_PROVIDER: z.enum(["sendgrid", "smtp", "console"]).default("console"),
   SENDGRID_API_KEY: z.string().optional(),
+  SENDGRID_DOCUMENTS_TEMPLATE_ID: z.string().min(1).default("d-bcf34c2bbf7948c5824cf8694eb6301b"),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.string().optional().transform((v) => v ? Number(v) : 587),
   SMTP_USER: z.string().optional(),

@@ -110,15 +110,17 @@ class EmailService {
       validTo: string | undefined;
     }>;
   }): Promise<{ ok: boolean; messageId?: string; error?: string }> {
+    const appBaseUrl = env.IDOXXY_APP_URL.replace(/\/+$/, "");
+
     // For SendGrid, use Dynamic Template
     if (env.EMAIL_PROVIDER === "sendgrid" && env.SENDGRID_API_KEY) {
-      const templateId = "d-bcf34c2bbf7948c5824cf8694eb6301b"; // Your template ID
+      const templateId = env.SENDGRID_DOCUMENTS_TEMPLATE_ID;
       
       // Prepare template data - handle multiple documents
       const documentLinks = data.documents.map(doc => ({
         email: data.to,
         uniqueLink: doc.uniqueLink,
-        landingUrl: `https://app.idoxxy.com/access/${doc.uniqueLink}`,
+        landingUrl: `${appBaseUrl}/access/${encodeURIComponent(doc.uniqueLink)}`,
         documentName: doc.name,
         validTo: doc.validTo
       }));
@@ -171,7 +173,7 @@ class EmailService {
         (doc) => `
         <li style="margin-bottom: 16px;">
           <strong>${escapeHtml(doc.name)}</strong><br>
-          <a href="https://app.idoxxy.com/access/${encodeURIComponent(doc.uniqueLink)}"
+          <a href="${appBaseUrl}/access/${encodeURIComponent(doc.uniqueLink)}"
              style="color: #1f4b99; text-decoration: none; font-weight: 600;">
             📄 Otwórz dokument
           </a>
@@ -226,7 +228,7 @@ Witaj ${data.customerName || ""},
 
 W załączeniu znajdziesz dokumenty przypisane do Twojego konta:
 
-${data.documents.map(doc => `- ${doc.name}: https://app.idoxxy.com/access/${encodeURIComponent(doc.uniqueLink)}`).join("\n")}
+${data.documents.map(doc => `- ${doc.name}: ${appBaseUrl}/access/${encodeURIComponent(doc.uniqueLink)}`).join("\n")}
 
 Dokumenty są dostępne w formie trwałego nośnika zgodnie z wymogami prawnymi.
 
