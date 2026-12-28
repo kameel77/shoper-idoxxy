@@ -1,3 +1,4 @@
+import axios from "axios";
 import nodemailer from "nodemailer";
 import sgMail from "@sendgrid/mail";
 import { env } from "../config/env";
@@ -28,7 +29,8 @@ class EmailService {
   private transporter: nodemailer.Transporter | null = null;
 
   constructor() {
-    if (env.EMAIL_PROVIDER === "smtp" && env.SMTP_HOST) {
+    const provider = this.resolveProvider();
+    if (provider === "smtp" && env.SMTP_HOST) {
       this.transporter = nodemailer.createTransport({
         host: env.SMTP_HOST,
         port: env.SMTP_PORT || 587,
@@ -40,19 +42,71 @@ class EmailService {
             }
           : undefined,
       });
-    } else if (env.EMAIL_PROVIDER === "sendgrid" && env.SENDGRID_API_KEY) {
+    } else if (provider === "sendgrid" && env.SENDGRID_API_KEY) {
       sgMail.setApiKey(env.SENDGRID_API_KEY);
     }
   }
 
+  private resolveProvider(): "brevo" | "sendgrid" | "smtp" | "console" {
+    return env.MAIL_PROVIDER ?? env.EMAIL_PROVIDER;
+  }
+
+  private resolveFromEmail(): string {
+    return env.MAIL_FROM_EMAIL || env.EMAIL_FROM;
+  }
+
+  private resolveFromName(): string {
+    return env.MAIL_FROM_NAME || env.EMAIL_FROM_NAME;
+  }
+
   async sendEmail(options: EmailOptions): Promise<{ ok: boolean; messageId?: string; error?: string }> {
     try {
-      const from = `${env.EMAIL_FROM_NAME} <${env.EMAIL_FROM}>`;
+      const provider = this.resolveProvider();
+      const fromEmail = this.resolveFromEmail();
+      const fromName = this.resolveFromName();
+      const from = `${fromName} <${fromEmail}>`;
 
-      if (env.EMAIL_PROVIDER === "sendgrid" && env.SENDGRID_API_KEY) {
+      if (provider === "brevo") {
+        if (!env.BREVO_API_KEY) {
+          console.error("[EmailService] Brevo provider selected but BREVO_API_KEY is missing");
+          return { ok: false, error: "Brak skonfigurowanego BREVO_API_KEY" };
+        }
+
+        const recipients = (Array.isArray(options.to) ? options.to : [options.to]).map((email) => ({
+          email,
+        }));
+        const payload: Record<string, unknown> = {
+          sender: { email: fromEmail, name: fromName },
+          to: recipients,
+          subject: options.subject,
+        };
+        if (options.html) payload.htmlContent = options.html;
+        if (options.text) payload.textContent = options.text;
+        if (options.attachments && options.attachments.length > 0) {
+          payload.attachment = options.attachments.map((att) => ({
+            name: att.filename,
+            content: Buffer.isBuffer(att.content)
+              ? att.content.toString("base64")
+              : Buffer.from(att.content, "utf8").toString("base64"),
+          }));
+        }
+
+        const brevoBaseUrl = env.BREVO_API_URL.replace(/\/+$/, "");
+        const response = await axios.post(`${brevoBaseUrl}/smtp/email`, payload, {
+          headers: {
+            "api-key": env.BREVO_API_KEY,
+            "Content-Type": "application/json",
+          },
+          timeout: 15000,
+        });
+
+        const messageId =
+          typeof response.data?.messageId === "string" ? response.data.messageId : undefined;
+        return messageId ? { ok: true, messageId } : { ok: true };
+      } else if (provider === "sendgrid" && env.SENDGRID_API_KEY) {
         const msg: any = {
           to: options.to,
-          from: env.EMAIL_FROM,
+          from: fromEmail,
           subject: options.subject,
           text: options.text || "",
           html: options.html || "",
@@ -68,7 +122,7 @@ class EmailService {
 
         const [response] = await sgMail.send(msg);
         return { ok: true, messageId: response.headers["x-message-id"] as string };
-      } else if (env.EMAIL_PROVIDER === "smtp" && this.transporter) {
+      } else if (provider === "smtp" && this.transporter) {
         const info = await this.transporter.sendMail({
           from,
           to: options.to,
@@ -99,7 +153,7 @@ class EmailService {
     }
   }
 
-  // Template for sending documents to customers using SendGrid Dynamic Template
+  // Template for sending documents to customers
   async sendDocumentsEmail(data: {
     to: string;
     customerName: string | undefined;
@@ -113,7 +167,7 @@ class EmailService {
     const appBaseUrl = env.IDOXXY_APP_URL.replace(/\/+$/, "");
 
     // For SendGrid, use Dynamic Template
-    if (env.EMAIL_PROVIDER === "sendgrid" && env.SENDGRID_API_KEY) {
+    if (this.resolveProvider() === "sendgrid" && env.SENDGRID_API_KEY) {
       const templateId = env.SENDGRID_DOCUMENTS_TEMPLATE_ID;
       
       // Prepare template data - handle multiple documents
@@ -132,7 +186,7 @@ class EmailService {
       for (const doc of documentLinks) {
         const msg: any = {
           to: data.to,
-          from: env.EMAIL_FROM,
+          from: this.resolveFromEmail(),
           templateId: templateId,
           dynamicTemplateData: {
             email: doc.email,

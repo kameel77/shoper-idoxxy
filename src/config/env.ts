@@ -43,8 +43,13 @@ const envSchema = z.object({
   //   openssl rand -base64 32
   // See src/services/tokenCrypto.ts.
   TOKEN_ENCRYPTION_KEY: z.string().optional(),
-  // Email configuration
-  EMAIL_PROVIDER: z.enum(["sendgrid", "smtp", "console"]).default("console"),
+  // Email configuration (supports both legacy EMAIL_* and iDoxxy Core MAIL_*/BREVO_* names)
+  MAIL_PROVIDER: z.enum(["brevo", "sendgrid", "smtp", "console"]).optional(),
+  EMAIL_PROVIDER: z.enum(["brevo", "sendgrid", "smtp", "console"]).default("console"),
+  BREVO_API_KEY: z.string().optional(),
+  BREVO_API_URL: z.string().url().default("https://api.brevo.com/v3"),
+  MAIL_FROM_EMAIL: z.string().email().optional(),
+  MAIL_FROM_NAME: z.string().optional(),
   SENDGRID_API_KEY: z.string().optional(),
   SENDGRID_DOCUMENTS_TEMPLATE_ID: z.string().min(1).default("d-bcf34c2bbf7948c5824cf8694eb6301b"),
   SMTP_HOST: z.string().optional(),
