@@ -115,4 +115,48 @@ describe("POST /webhooks/shoper/customer-created signature verification", () => 
     const res = await postWebhook({ "X-Webhook-Id": WEBHOOK_ID, "X-Webhook-SHA1": wrongIdSignature });
     expect(res.status).toBe(401);
   });
+
+  it("rejects an invalid signature even when X-Shoper-Shop-Id matches a linked shop (regression)", async () => {
+    const { shopConnectionService } = await import("../src/services/shopConnectionService");
+    const { settingsRepository } = await import("../src/repositories/settingsRepository");
+
+    shopConnectionService.saveLink({
+      shopId: "144794",
+      shopUrl: "https://devshop-144794.shoparena.pl",
+      idoxxyBaseUrl: undefined,
+      idoxxyWorkspaceId: undefined,
+      token: "linked-token-value",
+      status: "linked",
+      tokenLastVerifiedAt: Date.now(),
+    });
+
+    const beforeLogs = settingsRepository.getSyncLogs("144794");
+
+    const resCustomer = await postWebhook({
+      "X-Shoper-Shop-Id": "144794",
+      "X-Webhook-Id": WEBHOOK_ID,
+      "X-Webhook-SHA1": "0".repeat(40),
+    });
+    expect(resCustomer.status).toBe(401);
+
+    const resHmac = await postWebhook({
+      "X-Shop-Domain": "devshop-144794.shoparena.pl",
+      "X-Shoper-Webhook-Signature": "0".repeat(64),
+    });
+    expect(resHmac.status).toBe(401);
+
+    const resOrder = await fetch(`${baseUrl}/webhooks/shoper/order-created`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Shoper-Shop-Id": "144794",
+        "X-Webhook-Id": WEBHOOK_ID,
+        "X-Webhook-SHA1": "0".repeat(40),
+      },
+      body: JSON.stringify({ order_id: 1, email: "attacker@example.com" }),
+    });
+    expect(resOrder.status).toBe(401);
+
+    expect(settingsRepository.getSyncLogs("144794")).toHaveLength(beforeLogs.length);
+  });
 });
